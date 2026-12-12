@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ENGINEE — Structural Beam Analysis</title>
+
+  <!-- Fonts: Plus Jakarta Sans / Inter + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX for crisp math typesetting -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Plotly.js for optional Interactive Charts mode -->
+  <script defer src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <!-- Clean Single-Line Header -->
+  <header class="topbar no-print">
+    <div class="topbar-left">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+          <rect x="4" y="10" width="28" height="4.5" rx="2.2" fill="currentColor" />
+          <polygon points="18,15.5 11.5,25.5 24.5,25.5" stroke="currentColor" stroke-width="2" fill="var(--accent-soft)" />
+          <line x1="8" y1="29" x2="28" y2="29" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+      </div>
+      <h1 class="brand-title">ENGINEE</h1>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-toggle-sidebar" class="btn btn-ghost" type="button" title="Toggle Specifications Panel">
+        <span class="icon">☰</span> <span class="btn-label">Inputs</span>
+      </button>
+      <button id="btn-share" class="btn btn-ghost" type="button" title="Copy shareable beam link">
+        <span class="icon">🔗</span> <span class="btn-label">Share</span>
+      </button>
+      <button id="btn-reset-defaults" class="btn btn-ghost" type="button" title="Reset beam to defaults">
+        <span class="icon">↺</span> <span class="btn-label">Reset</span>
+      </button>
+      <button id="btn-theme" class="btn btn-icon" type="button" title="Toggle Dark / Light theme" aria-label="Toggle theme">
+        🌙
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="workspace-shell">
+    <!-- Smooth Collapsible Left Specifications Rail -->
+    <aside id="sidebar" class="sidebar no-print">
+      <div class="sidebar-header">
+        <span class="section-eyebrow">SPECIFICATIONS</span>
+        <button id="btn-close-sidebar" class="btn btn-ghost btn-xs mobile-only" type="button">✕ Close</button>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="panel-block">
+        <label class="field-label">Quick Presets</label>
+        <div class="preset-chips">
+          <button class="chip" data-preset="simply_supported" type="button">Simply Supported</button>
+          <button class="chip" data-preset="cantilever" type="button">Cantilever</button>
+          <button class="chip" data-preset="overhang" type="button">Overhanging</button>
+          <button class="chip" data-preset="hinge" type="button">Internal Hinge</button>
+          <button class="chip" data-preset="continuous" type="button">2-Span Indet.</button>
+          <button class="chip" data-preset="spring" type="button">Spring + Settle</button>
+        </div>
+      </div>
+
+      <!-- Unit System & Length -->
+      <div class="panel-block">
+        <label class="field-label" for="select-units">Unit System</label>
+        <select id="select-units" class="input-control">
+          <option value="metric_kn">Metric (kN, m, MPa)</option>
+          <option value="metric_n">Metric (N, m, Pa)</option>
+          <option value="us_kip">US Customary (kips, ft, ksi)</option>
+          <option value="us_lb">US Customary (lb, ft, psi)</option>
+        </select>
+
+        <label class="field-label" for="input-length" style="margin-top:12px;">Beam Length (<span data-unit="length">m</span>)</label>
+        <input id="input-length" class="input-control mono" type="number" step="any" min="0.01" value="10" />
+      </div>
+
+      <!-- Flexural Rigidity (EI) -->
+      <div class="panel-block">
+        <label class="field-label">Flexural Rigidity (EI)</label>
+        <div class="radio-group" id="rigidity-mode-group">
+          <label class="radio-card">
+            <input type="radio" name="rigidity-mode" value="separate" checked />
+            <span>Separate E &amp; I</span>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="rigidity-mode" value="constant" />
+            <span>Constant EI</span>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="rigidity-mode" value="zoned" />
+            <span>Non-Prismatic (Zoned EI)</span>
+          </label>
+        </div>
+
+        <!-- Mode 1: Separate E & I -->
+        <div id="rigidity-separate-fields" class="sub-fields">
+          <label class="field-label" for="input-E">Elastic Modulus, E (<span data-unit="modulus">GPa</span>)</label>
+          <input id="input-E" class="input-control mono" type="number" step="any" min="0.001" value="200" />
+
+          <label class="field-label" for="select-shape">Cross-Section Geometry</label>
+          <select id="select-shape" class="input-control">
+            <option value="rectangle">Rectangle</option>
+            <option value="circle">Solid Circle</option>
+            <option value="hollow_pipe">Hollow Pipe</option>
+            <option value="ibeam">I-Beam</option>
+            <option value="custom">Custom Input (I, c, Q, b)</option>
+          </select>
+
+          <div id="shape-params-container" class="shape-grid"></div>
+        </div>
+
+        <!-- Mode 2: Constant EI -->
+        <div id="rigidity-constant-fields" class="sub-fields hidden">
+          <label class="field-label" for="input-constant-ei">Flexural Rigidity, EI (<span data-unit="ei">kN·m²</span>)</label>
+          <input id="input-constant-ei" class="input-control mono" type="number" step="any" min="0.001" value="213333.33" />
+        </div>
+
+        <!-- Mode 3: Zoned EI -->
+        <div id="rigidity-zoned-fields" class="sub-fields hidden">
+          <label class="field-label" for="select-zoned-type">Zoned Input Type</label>
+          <select id="select-zoned-type" class="input-control">
+            <option value="multiplier">Relative Multipliers (e.g. 1.5 EI)</option>
+            <option value="exact_inertia">Exact Inertia (I per zone)</option>
+          </select>
+
+          <div id="zoned-e-wrap" class="hidden">
+            <label class="field-label" for="input-zoned-E">Base Elastic Modulus, E (<span data-unit="modulus">GPa</span>)</label>
+            <input id="input-zoned-E" class="input-control mono" type="number" step="any" value="200" />
+          </div>
+
+          <p id="zoned-note" class="helper-note">Zones must span continuously 0 → L.</p>
+          <div id="zones-table-wrap"></div>
+          <button id="btn-add-zone" class="btn btn-outline btn-sm full-width" type="button">+ Add Zone</button>
+        </div>
+      </div>
+
+      <!-- Practice Mode -->
+      <div class="panel-block practice-block">
+        <div class="practice-header">
+          <span class="section-eyebrow">PRACTICE MODE</span>
+          <span class="pill-soft">Textbook-clean</span>
+        </div>
+        <p class="helper-note">Auto-generate clean problems to check against hand calculations.</p>
+        <div class="difficulty-pills" id="practice-difficulty">
+          <button class="diff-btn active" data-diff="easy" type="button">Easy</button>
+          <button class="diff-btn" data-diff="medium" type="button">Medium</button>
+          <button class="diff-btn" data-diff="hard" type="button">Hard</button>
+          <button class="diff-btn" data-diff="advanced" type="button">Advanced</button>
+        </div>
+        <button id="btn-generate-practice" class="btn btn-soft full-width" type="button">
+          🎲 Generate Random Beam
+        </button>
+      </div>
+    </aside>
+
+    <!-- Backdrop for mobile drawer -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden no-print"></div>
+
+    <!-- Main Drafting Column -->
+    <main class="main-col">
+      <!-- TOP STAGE: Live Free-Body Diagram + Integrated Specs & Solve Bar -->
+      <section class="card stage-card">
+        <div class="stage-top">
+          <div class="stage-kpis no-print">
+            <button id="kpi-span-card" class="kpi-pill" type="button" title="Click to toggle Specifications">
+              <span class="kpi-label">SPAN</span>
+              <strong class="kpi-value mono" id="kpi-span">10 m</strong>
+            </button>
+            <button id="kpi-ei-card" class="kpi-pill" type="button" title="Click to toggle Specifications">
+              <span class="kpi-label">ACTIVE EI</span>
+              <strong class="kpi-value mono" id="kpi-ei">213,333.33 kN·m²</strong>
+            </button>
+            <div class="kpi-pill kpi-status">
+              <span class="kpi-label">EQUILIBRIUM</span>
+              <strong class="kpi-value" id="kpi-dsi">DSI = 0 · Determinate</strong>
+            </div>
+            <span id="live-validation-badge" class="badge-err hidden"></span>
+          </div>
+
+          <div class="stage-controls no-print">
+            <div class="segmented" role="group" aria-label="Reaction labels">
+              <button id="btn-fbd-numeric" class="seg-btn active" type="button">R₀ Numeric</button>
+              <button id="btn-fbd-letter" class="seg-btn" type="button">Rₐ Letter</button>
+            </div>
+            <label class="switch-label autosolve-pill" title="Automatically recalculate whenever inputs change">
+              <input id="toggle-autosolve" type="checkbox" checked />
+              <span>Auto-solve</span>
+            </label>
+            <button id="btn-solve" class="btn btn-primary" type="button" title="Ctrl + Enter">
+              ▶ Solve Beam
+            </button>
+          </div>
+        </div>
+
+        <div id="live-fbd-container" class="fbd-wrap fbd-stage"></div>
+
+        <!-- Kinematic Instability Diagnostic Card -->
+        <div id="stability-alert" class="alert-danger hidden"></div>
+
+        <div class="stage-footer no-print">
+          <span class="shortcut-hint">
+            <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to solve anytime
+          </span>
+          <span id="stale-indicator" class="stale-pill hidden">Inputs changed — solving…</span>
+        </div>
+      </section>
+
+      <!-- SIDE-BY-SIDE EDITORS: Supports & Applied Loads -->
+      <section class="editors-grid no-print">
+        <!-- Card 1: Supports -->
+        <div class="card editor-card">
+          <div class="card-header">
+            <h2 class="card-title">Supports</h2>
+            <label class="switch-label">
+              <input id="toggle-settlement" type="checkbox" />
+              <span>Settlement</span>
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table class="editor-table" id="supports-table">
+              <thead>
+                <tr id="supports-thead-row"></tr>
+              </thead>
+              <tbody id="supports-tbody"></tbody>
+            </table>
+          </div>
+          <button id="btn-add-support" class="btn btn-dashed full-width" type="button">+ Add Support</button>
+        </div>
+
+        <!-- Card 2: Applied Loads -->
+        <div class="card editor-card">
+          <div class="card-header">
+            <h2 class="card-title">Applied Loads</h2>
+            <span class="helper-note" style="margin:0;">Down (+) · CW Moment (+) · ± flips sign</span>
+          </div>
+          <div class="table-scroll">
+            <table class="editor-table" id="loads-table">
+              <thead>
+                <tr id="loads-thead-row"></tr>
+              </thead>
+              <tbody id="loads-tbody"></tbody>
+            </table>
+          </div>
+          <button id="btn-add-load" class="btn btn-dashed full-width" type="button">+ Add Load</button>
+        </div>
+      </section>
+
+      <!-- SOLVED RESULTS WORKSPACE -->
+      <section id="results-section" class="card results-card hidden">
+        <div class="results-tabs-wrap no-print">
+          <div class="results-tabs" role="tablist">
+            <button class="tab-btn active" data-tab="diagrams" type="button">Diagrams</button>
+            <button class="tab-btn" data-tab="exact" type="button">Exact Results</button>
+            <button class="tab-btn" data-tab="inspection" type="button">Inspection</button>
+            <button class="tab-btn" data-tab="deflection" type="button">Deflection</button>
+            <button class="tab-btn" data-tab="equations" type="button">Equation Method</button>
+            <button class="tab-btn" data-tab="equilibrium" type="button">Equilibrium</button>
+            <button class="tab-btn" data-tab="stress" type="button">Stress Analysis</button>
+            <button class="tab-btn" data-tab="export" type="button">Export (.tex / PDF)</button>
+          </div>
+        </div>
+
+        <div id="tab-panels" class="tab-panels">
+          <!-- Tab 1: Diagrams -->
+          <div class="tab-panel active" id="panel-diagrams">
+            <div class="diagram-controls no-print">
+              <label class="switch-label"><input id="chk-peak-labels" type="checkbox" checked /> Show Peak Labels</label>
+              <label class="switch-label"><input id="chk-flip-sfd" type="checkbox" /> Flip SFD (V)</label>
+              <label class="switch-label"><input id="chk-flip-bmd" type="checkbox" /> Flip BMD (M)</label>
+              <label class="switch-label"><input id="chk-interactive-charts" type="checkbox" /> Interactive Charts (Plotly)</label>
+              <div class="segmented-inline">
+                <span>Decimals:</span>
+                <button class="dec-btn active" data-dec="3" type="button">3</button>
+                <button class="dec-btn" data-dec="6" type="button">6</button>
+                <button class="dec-btn" data-dec="9" type="button">9</button>
+              </div>
+            </div>
+            <div id="diagrams-output"></div>
+          </div>
+
+          <!-- Tab 2: Exact Results -->
+          <div class="tab-panel" id="panel-exact"></div>
+
+          <!-- Tab 3: Inspection -->
+          <div class="tab-panel" id="panel-inspection"></div>
+
+          <!-- Tab 4: Deflection -->
+          <div class="tab-panel" id="panel-deflection"></div>
+
+          <!-- Tab 5: Equation Method -->
+          <div class="tab-panel" id="panel-equations"></div>
+
+          <!-- Tab 6: Equilibrium -->
+          <div class="tab-panel" id="panel-equilibrium"></div>
+
+          <!-- Tab 7: Stress Analysis -->
+          <div class="tab-panel" id="panel-stress"></div>
+
+          <!-- Tab 8: Export -->
+          <div class="tab-panel" id="panel-export"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>
