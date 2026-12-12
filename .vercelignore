@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.git/
+tests/
+beam_solver.py
+run_app.py
+start_app.bat
